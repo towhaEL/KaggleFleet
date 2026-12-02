@@ -314,6 +314,44 @@ class KaggleRunner:
             jobs.sort(key=lambda j: j.created_at or "", reverse=True)
             return jobs[:limit]
 
+    def query_jobs(
+        self,
+        account_id: str | None = None,
+        statuses: list[str] | None = None,
+        search: str | None = None,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        """
+        One page of the job history, newest first, for the web panel.
+
+        `statuses` keeps jobs in any of those states; `search` is a
+        case-insensitive substring of the id, kernel, title, account or error.
+        Returns `jobs`, `total` (matches before paging) and `counts` per
+        status (with the account and search filters, ignoring `statuses`).
+        """
+        with self._lock:
+            doc = self.storage.load_jobs()
+            jobs = [JobRecord.from_dict(j) for j in doc.get("jobs", [])]
+        if account_id:
+            jobs = [j for j in jobs if j.account_id == account_id]
+        needle = (search or "").strip().lower()
+        if needle:
+            def hay(j: JobRecord) -> str:
+                return " ".join(str(v or "") for v in (
+                    j.id, j.kernel_id, j.kernel_slug, j.title,
+                    j.username, j.error_message)).lower()
+            jobs = [j for j in jobs if needle in hay(j)]
+        counts: dict[str, int] = {}
+        for j in jobs:
+            counts[j.status] = counts.get(j.status, 0) + 1
+        if statuses:
+            wanted = {s.upper() for s in statuses}
+            jobs = [j for j in jobs if j.status in wanted]
+        jobs.sort(key=lambda j: j.created_at or "", reverse=True)
+        offset = max(0, offset)
+        return {"jobs": jobs[offset:offset + max(0, limit)], "total": len(jobs), "counts": counts}
+
     def gpu_usage_by_account(self, now: Any = None) -> dict[str, dict[str, Any]]:
         """
         Accelerator hours per account in the current Kaggle quota week.

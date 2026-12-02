@@ -241,7 +241,32 @@ table.table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .table .snippet { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 11px; color: var(--text-2); }
 .table .right { text-align: right; }
 .table .kid { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row-actions { display: inline-flex; gap: 4px; }
+.row-actions { display: inline-flex; gap: 4px; white-space: nowrap; }
+
+/* Jobs get a wider page; the Actions column stays pinned to the right edge
+   so it is reachable even when the table scrolls sideways. */
+main:has(> .wide-pane:not(.hidden)) { max-width: min(1760px, 100%); }
+#tab-jobs .table th:last-child,
+#tab-jobs .table td:last-child {
+  position: sticky; right: 0; background: var(--surface);
+  box-shadow: -1px 0 0 var(--border);
+}
+#tab-jobs .table th:last-child { background: var(--surface-2); }
+#tab-jobs .table tbody tr:hover td:last-child { background: var(--surface-2); }
+#tab-jobs .table .snippet { max-width: 420px; }
+.jobs-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.seg-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 0; border-radius: 7px;
+  background: transparent; color: var(--text-2); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.seg-btn:hover { color: var(--text); }
+.seg-btn.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.count-chip { font-size: 11px; font-weight: 600; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.seg-btn.active .count-chip { color: var(--accent); }
+.pager { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.input.input-sm { padding: 4px 8px; font-size: 12px; width: auto; }
+#jobs-search { width: 240px; }
 .filters { display: flex; gap: 8px; align-items: center; }
 .filters select { width: auto; }
 .toggle-line { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); cursor: pointer; }
@@ -300,6 +325,8 @@ table.table { width: 100%; border-collapse: collapse; font-size: 13px; }
   .tab { flex: 1; justify-content: center; padding: 6px 8px; }
   .tab .label-long { display: none; }
   main { padding: 16px; }
+  .filters { flex-wrap: wrap; }
+  #jobs-search { width: 100%; }
   .row-2 { grid-template-columns: 1fr; }
   #active-pill { display: none; }
 }

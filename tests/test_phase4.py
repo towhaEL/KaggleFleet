@@ -464,6 +464,28 @@ class TestPanelApi(Phase4Base):
         code, data = self.api.dispatch("GET", f"/api/runs/{job.id}/logs")
         self.assertEqual(data["text"], "x")                         # FakeKaggle log entry data
 
+    def test_runs_list_paging_and_filters(self):
+        for i in range(5):
+            job = self.add_job(self.alice, status=JobStatus.ERROR, slug=f"broken-{i}")
+            job.error_message = "CUDA out of memory"
+            self.runner.save_job(job)
+        self.add_job(self.alice, status=JobStatus.DOWNLOADED, slug="good-run")
+        code, data = self.api.dispatch("GET", "/api/runs", "limit=2&offset=0")
+        self.assertEqual(code, 200)
+        self.assertEqual(len(data["jobs"]), 2)
+        total = data["total"]
+        self.assertGreaterEqual(total, 6)
+        code, last = self.api.dispatch("GET", "/api/runs", f"limit=2&offset={total - 1}")
+        self.assertEqual(len(last["jobs"]), 1)
+        code, data = self.api.dispatch("GET", "/api/runs", "status=COMPLETE,DOWNLOADED&limit=50")
+        self.assertIn("good-run", [j["kernel_slug"] for j in data["jobs"]])
+        self.assertTrue(all(j["status"] in ("COMPLETE", "DOWNLOADED") for j in data["jobs"]))
+        self.assertGreaterEqual(data["counts"]["ERROR"], 5)          # counts ignore the status filter
+        code, data = self.api.dispatch("GET", "/api/runs", "q=out%20of%20MEMORY&limit=50")
+        self.assertEqual(data["total"], 5)
+        code, data = self.api.dispatch("GET", "/api/runs", "q=broken-3&status=ERROR")
+        self.assertEqual([j["kernel_slug"] for j in data["jobs"]], ["broken-3"])
+
     def test_watchdog_endpoints(self):
         code, data = self.api.dispatch("GET", "/api/watchdog")
         self.assertEqual(code, 200)

@@ -246,16 +246,37 @@
   </section>
 
   <!-- ================================ JOBS ================================ -->
-  <section id="tab-jobs" class="tab-pane hidden">
+  <section id="tab-jobs" class="tab-pane hidden wide-pane">
     <div class="page-head">
       <div>
         <h2>Jobs</h2>
         <p>Status is refreshed from Kaggle while a job is queued or running.</p>
       </div>
       <div class="actions filters">
-        <select id="jobs-filter" class="input"><option value="">All accounts</option></select>
+        <input id="jobs-search" class="input" type="search" placeholder="Search kernel, account, error…" aria-label="Search jobs">
+        <select id="jobs-filter" class="input" aria-label="Account"><option value="">All accounts</option></select>
         <label class="toggle-line"><input type="checkbox" id="jobs-auto" checked>Auto-refresh</label>
         <button class="btn" data-action="reload-jobs"><svg class="icon"><use href="#i-refresh"/></svg>Refresh</button>
+      </div>
+    </div>
+
+    <div class="jobs-toolbar">
+      <div class="seg" id="jobs-status" role="group" aria-label="Filter by status">
+        <button class="seg-btn active" data-status="">All <span class="count-chip" data-count=""></span></button>
+        <button class="seg-btn" data-status="QUEUED,RUNNING,STAGING,SUBMITTED">Active <span class="count-chip" data-count="active"></span></button>
+        <button class="seg-btn" data-status="COMPLETE,DOWNLOADED">Succeeded <span class="count-chip" data-count="done"></span></button>
+        <button class="seg-btn" data-status="ERROR">Failed <span class="count-chip" data-count="ERROR"></span></button>
+        <button class="seg-btn" data-status="CANCELLED">Cancelled <span class="count-chip" data-count="CANCELLED"></span></button>
+      </div>
+      <div class="pager">
+        <label class="toggle-line">Rows
+          <select id="jobs-page-size" class="input input-sm">
+            <option>10</option><option selected>25</option><option>50</option><option>100</option>
+          </select>
+        </label>
+        <span class="small muted" id="jobs-range"></span>
+        <button class="btn btn-sm" data-action="jobs-prev" id="jobs-prev" title="Newer jobs">‹ Prev</button>
+        <button class="btn btn-sm" data-action="jobs-next" id="jobs-next" title="Older jobs">Next ›</button>
       </div>
     </div>
 

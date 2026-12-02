@@ -863,17 +863,23 @@ class ApiDispatcher:
         if not sub_path:
             if method == "GET":
                 limit_str = query.get("limit", ["50"])[0]
-                limit = int(limit_str) if limit_str.isdigit() else 50
-                acc_filter = query.get("account", [None])[0]
-                jobs = self.runner.list_jobs(account_id=acc_filter, limit=limit)
+                limit = min(int(limit_str), 500) if limit_str.isdigit() else 50
+                offset_str = query.get("offset", ["0"])[0]
+                offset = int(offset_str) if offset_str.isdigit() else 0
+                acc_filter = query.get("account", [None])[0] or None
+                statuses = [s.strip() for v in query.get("status", []) for s in v.split(",") if s.strip()]
+                search = query.get("q", [""])[0]
+                page = self.runner.query_jobs(account_id=acc_filter, statuses=statuses or None,
+                                              search=search, offset=offset, limit=limit)
                 out = []
-                for j in jobs:
+                for j in page["jobs"]:
                     d = j.to_dict()
                     # From the stored log snippet only; no Kaggle call.
                     d["progress"] = (parse_progress(j.last_log_snippet)
                                      if j.status in (JobStatus.QUEUED, JobStatus.RUNNING) else None)
                     out.append(d)
-                return 200, {"jobs": out}
+                return 200, {"jobs": out, "total": page["total"], "offset": offset,
+                             "limit": limit, "counts": page["counts"]}
 
             elif method == "POST":
                 # Launch a new run

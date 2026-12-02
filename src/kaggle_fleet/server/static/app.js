@@ -13,6 +13,11 @@ const S = {
   notebooks: [],
   selectedNb: null,
   jobs: [],
+  jobsTotal: 0,
+  jobsCounts: {},
+  jobsPage: 0,
+  jobsStatus: "",
+  activeJobs: 0,
   logJobId: null,
   logSource: null,
   logText: "",
@@ -921,10 +926,25 @@ function renderJobsFilter() {
   sel.value = prev;
 }
 
+function jobsPageSize() { return parseInt($("jobs-page-size").value, 10) || 25; }
+
 async function loadJobs() {
   try {
-    const filter = $("jobs-filter").value;
-    const d = await api("/api/runs?limit=100" + (filter ? "&account=" + encodeURIComponent(filter) : ""));
+    const size = jobsPageSize();
+    const params = new URLSearchParams({ limit: String(size), offset: String(S.jobsPage * size) });
+    const account = $("jobs-filter").value;
+    const q = $("jobs-search").value.trim();
+    if (account) params.set("account", account);
+    if (q) params.set("q", q);
+    if (S.jobsStatus) params.set("status", S.jobsStatus);
+    const d = await api("/api/runs?" + params.toString());
+    S.jobsTotal = d.total != null ? d.total : (d.jobs || []).length;
+    S.jobsCounts = d.counts || {};
+    // The list shrank (e.g. a filter changed) and this page is now past the end.
+    if (S.jobsPage > 0 && !(d.jobs || []).length && S.jobsTotal > 0) {
+      S.jobsPage = Math.max(0, Math.ceil(S.jobsTotal / size) - 1);
+      return loadJobs();
+    }
     S.jobs = d.jobs || [];
     renderJobs();
   } catch (e) {
@@ -932,15 +952,49 @@ async function loadJobs() {
   }
 }
 
-function renderJobs() {
-  const active = S.jobs.filter((j) => ACTIVE_STATES.includes(j.status)).length;
-  const count = $("active-jobs-count");
-  count.textContent = active;
-  count.classList.toggle("hidden", !active);
+function resetJobsPage() { S.jobsPage = 0; loadJobs(); }
 
+function setJobsStatus(status) {
+  S.jobsStatus = status;
+  document.querySelectorAll("#jobs-status .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.status === status));
+  resetJobsPage();
+}
+
+function renderJobsPager() {
+  const c = S.jobsCounts;
+  const sum = (keys) => keys.reduce((t, k) => t + (c[k] || 0), 0);
+  const groups = {
+    "": Object.values(c).reduce((t, n) => t + n, 0),
+    active: sum(ACTIVE_STATES),
+    done: sum(["COMPLETE", "DOWNLOADED"]),
+    ERROR: sum(["ERROR"]),
+    CANCELLED: sum(["CANCELLED"]),
+  };
+  document.querySelectorAll("#jobs-status .count-chip").forEach((el) => { el.textContent = groups[el.dataset.count] || 0; });
+  // Tab badge: in-flight jobs for the current account/search, whatever page is shown.
+  S.activeJobs = groups.active;
+  const count = $("active-jobs-count");
+  count.textContent = groups.active;
+  count.classList.toggle("hidden", !groups.active);
+
+  const size = jobsPageSize();
+  const start = S.jobsTotal ? S.jobsPage * size + 1 : 0;
+  const end = S.jobsPage * size + S.jobs.length;
+  const pages = Math.max(1, Math.ceil(S.jobsTotal / size));
+  $("jobs-range").textContent = S.jobsTotal
+    ? `${start}–${end} of ${S.jobsTotal} · page ${S.jobsPage + 1}/${pages}` : "";
+  $("jobs-prev").disabled = S.jobsPage <= 0;
+  $("jobs-next").disabled = end >= S.jobsTotal;
+}
+
+function renderJobs() {
+  renderJobsPager();
   const body = $("jobs-body");
   if (!S.jobs.length) {
-    body.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:40px" class="muted">No jobs yet. Launch a notebook to see it here.</td></tr>`;
+    const filtered = S.jobsStatus || $("jobs-search").value.trim() || $("jobs-filter").value;
+    body.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:40px" class="muted">${filtered
+      ? "No jobs match these filters."
+      : "No jobs yet. Launch a notebook to see it here."}</td></tr>`;
     return;
   }
   body.innerHTML = S.jobs.map((j) => {
@@ -1018,7 +1072,15 @@ async function jobAction(action, id, btn) {
 // Kaggle status is only fetched for jobs still in flight, and less often than
 // the local list, to stay well clear of API rate limits.
 async function refreshLiveStatuses() {
-  const live = S.jobs.filter((j) => ACTIVE_STATES.includes(j.status)).slice(0, 6);
+  // Ask for in-flight jobs directly, so runs on other pages (or hidden by a
+  // filter) are refreshed too.
+  let live = [];
+  try {
+    const d = await api(`/api/runs?limit=6&status=${ACTIVE_STATES.join(",")}`);
+    live = d.jobs || [];
+  } catch (e) {
+    live = S.jobs.filter((j) => ACTIVE_STATES.includes(j.status)).slice(0, 6);
+  }
   await Promise.all(live.map((j) => api(`/api/runs/${encodeURIComponent(j.id)}`).catch(() => null)));
   if (live.length) { loadJobs(); loadAccounts(); }
 }
@@ -1395,6 +1457,8 @@ document.addEventListener("click", (ev) => {
     case "import": return importCredentials();
     case "rescan": return loadNotebooks();
     case "reload-jobs": return loadJobs();
+    case "jobs-prev": S.jobsPage = Math.max(0, S.jobsPage - 1); return loadJobs();
+    case "jobs-next": S.jobsPage += 1; return loadJobs();
     case "reload-queue": return loadQueue();
     case "watchdog-check": return watchdogCheck(t).then(() => S.tab === "settings" && loadSettings());
     case "clear-queue": return clearQueue();
@@ -1426,7 +1490,17 @@ document.addEventListener("DOMContentLoaded", () => {
   $("f-account").addEventListener("change", updateAccountHint);
   $("f-accel").addEventListener("change", (e) =>
     $("p100-note").classList.toggle("hidden", e.target.value !== "NvidiaTeslaP100"));
-  $("jobs-filter").addEventListener("change", loadJobs);
+  $("jobs-filter").addEventListener("change", resetJobsPage);
+  $("jobs-page-size").addEventListener("change", resetJobsPage);
+  let searchTimer = null;
+  $("jobs-search").addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(resetJobsPage, 250);
+  });
+  $("jobs-status").addEventListener("click", (ev) => {
+    const b = ev.target.closest(".seg-btn");
+    if (b) setJobsStatus(b.dataset.status);
+  });
   $("queue-all").addEventListener("change", loadQueue);
   $("edit-form").addEventListener("submit", submitEdit);
   $("watchdog-form").addEventListener("submit", saveWatchdog);
